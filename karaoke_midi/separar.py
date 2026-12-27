@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.fft import irfft, rfft
 
+from . import redes
 from .redes import Rede
 
 HOP = 1024
@@ -122,9 +123,10 @@ def separar_instrumentos(audio, progresso=lambda f: None):
 
 def separar(mix, progresso=lambda f, t: None):
     """Devolve um dicionario com as FAIXAS, todas [2, amostras]."""
-    playback = aplicar(KARAOKE, mix, lambda f: progresso(0.3 * f, "Tirando a voz do cantor"))
-    backing = aplicar(VOCAIS, playback, lambda f: progresso(0.3 + 0.4 * f, "Isolando os backing vocals"))
+    etapa = lambda f, t: progresso(f, t + (" (placa de vídeo)" if redes.agora else ""))
+    playback = aplicar(KARAOKE, mix, lambda f: etapa(0.3 * f, "Tirando a voz do cantor"))
+    backing = aplicar(VOCAIS, playback, lambda f: etapa(0.3 + 0.4 * f, "Isolando os backing vocals"))
     instrumental = playback - backing
-    s = separar_instrumentos(instrumental, lambda f: progresso(0.7 + 0.3 * f, "Separando os instrumentos"))
+    s = separar_instrumentos(instrumental, lambda f: etapa(0.7 + 0.3 * f, "Separando os instrumentos"))
     s = {n: s[n] for n in ("bateria", "baixo", "violao", "piano")}
     return {"voz": mix - playback, "backing": backing, **s, "outros": instrumental - sum(s.values())}

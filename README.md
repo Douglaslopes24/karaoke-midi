@@ -41,7 +41,7 @@ Uma IA ouve as vozes e põe cada palavra no instante em que ela é cantada. O me
 
 ## Placa de vídeo
 
-A separação das faixas, a parte mais pesada, usa a placa de vídeo quando ela tem DirectX 12 (NVIDIA, AMD ou Intel). No começo de cada música o programa confere se a placa dá o mesmo resultado e se compensa; se não, segue pelo processador. A letra e as notas são sempre feitas no processador, em segundo plano e com prioridade baixa.
+A separação das faixas, a parte mais pesada, usa a placa de vídeo quando ela tem DirectX 12 (NVIDIA, AMD ou Intel). No começo de cada música o programa confere se a placa dá o mesmo resultado e se compensa; se não, segue pelo processador. Enquanto ela trabalha, a tela mostra "(placa de vídeo)" ao lado da etapa. A letra e as notas são sempre feitas no processador, em segundo plano e com prioridade baixa.
 
 ## Limites
 

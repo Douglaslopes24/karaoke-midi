@@ -14,7 +14,8 @@ from .caminhos import modelo
 
 PLACA = "DmlExecutionProvider"
 usar_placa = os.environ.get("KARAOKE_MIDI_PLACA", "1") != "0"
-usada = False                               # para contar a pessoa onde o trabalho foi feito
+usada = False                               # em algum momento
+agora = False                               # a rede em uso esta na placa: a tela mostra isso
 
 
 def nucleos():
@@ -48,6 +49,8 @@ class Rede:
     """Como uma InferenceSession, so com o `run`."""
 
     def __init__(self, nome):
+        global agora
+        agora = False
         self.nome, self._cpu, self._gpu, self._provada = nome, None, None, False
         if usar_placa and PLACA in ort.get_available_providers():
             try:
@@ -63,7 +66,7 @@ class Rede:
         return (self._gpu or self._processador()).get_inputs()
 
     def _provar(self, dados):
-        global usada
+        global usada, agora
         self._provada = True
         self._gpu.run(None, dados)                      # a primeira vez inclui a compilacao
         t0 = time.perf_counter()
@@ -77,14 +80,15 @@ class Rede:
         if not erro < 0.02 or t1 - t0 > 2 * (t2 - t1):
             self._gpu = None
         else:
-            usada = True
+            usada = agora = True
         return b
 
     def run(self, saidas, dados):
+        global agora
         if self._gpu:
             try:
                 return self._gpu.run(saidas, dados) if self._provada else self._provar(dados)
             except Exception as e:                      # falta de memoria na placa, driver reiniciado...
                 logging.warning("%s: a placa falhou, seguindo no processador (%s)", self.nome, str(e)[:300])
-                self._gpu = None
+                self._gpu, agora = None, False
         return self._processador().run(saidas, dados)

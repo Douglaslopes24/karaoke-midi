@@ -47,7 +47,7 @@ def test_placa_so_se_o_resultado_for_igual(monkeypatch, placa, fica):
     r._gpu = placa
     for i in range(4):
         assert np.allclose(r.run(None, {"x": np.ones(3) * i + 1})[0], 2 * i + 2)
-    assert (r._gpu is not None) == fica
+    assert (r._gpu is not None) == fica == redes.agora
 
 
 def test_encaixe(monkeypatch):
