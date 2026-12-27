@@ -1,0 +1,64 @@
+# Baixa o instalador publicado e testa num Windows de verdade: instalar, processar, abrir e desinstalar.
+name: Testar instalador no Windows
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  testar:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Baixar
+        run: curl.exe -fL --retry 3 -o Instalar.exe "https://github.com/$env:GITHUB_REPOSITORY/releases/latest/download/Instalar-Karaoke-MIDI.exe"
+      - name: Instalar
+        run: |
+          $p = Start-Process .\Instalar.exe -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode) { throw "codigo $($p.ExitCode)" }
+          Get-ChildItem "$env:LOCALAPPDATA\Programs\Karaoke MIDI"
+      - name: Processar uma musica
+        run: |
+          Add-Type -AssemblyName System.Speech
+          $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $s.SetOutputToWaveFile("$pwd\voz.wav")
+          $s.Speak("Hello my friend, this is a beautiful day. I want to sing a song with you tonight, and dance until the morning light.")
+          $s.Dispose()
+          & "$env:LOCALAPPDATA\Programs\Karaoke MIDI\python\python.exe" -I -X utf8 tests\windows_instalado.py "$env:LOCALAPPDATA\Programs\Karaoke MIDI\app" voz.wav saida
+          if ($LASTEXITCODE) { throw "falhou" }
+      - name: Abrir o programa
+        run: |
+          Start-Process "$env:LOCALAPPDATA\Programs\Karaoke MIDI\Karaoke MIDI.exe"
+          Start-Sleep 25
+          $p = Get-Process pythonw -ErrorAction SilentlyContinue
+          if (-not $p) { throw "o programa nao ficou aberto" }
+          "janela: $($p.MainWindowTitle)"
+          $log = "$env:LOCALAPPDATA\KaraokeMIDI\registro.txt"
+          if (Test-Path $log) { Get-Content $log }
+          if (-not ($p.MainWindowTitle -join '')) { throw "a janela nao apareceu" }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $b = New-Object System.Drawing.Bitmap $r.Width, $r.Height
+          [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size)
+          $b.Save("$pwd\tela.png")
+          $p | Stop-Process
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resultado
+          path: |
+            tela.png
+            saida/**/*.mid
+            saida/**/*.kar
+          if-no-files-found: ignore
+      - name: Desinstalar
+        run: |
+          $d = "$env:LOCALAPPDATA\Programs\Karaoke MIDI"
+          Start-Process "$d\Desinstalar.exe" -ArgumentList '/S' -Wait
+          foreach ($i in 1..30) { if (-not (Test-Path $d)) { break }; Start-Sleep 2 }
+          if (Test-Path $d) { throw "sobrou a pasta" }

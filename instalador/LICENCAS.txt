@@ -1,0 +1,20 @@
+KARAOKE MIDI - componentes de terceiros
+
+Separacao de voz: UVR MDX-Net Karaoke 2 e Voc FT (Ultimate Vocal Remover, Anjok07 e aufr33)
+  https://github.com/TRvlvr/model_repo
+Separacao de instrumentos: HTDemucs 6s (Meta Platforms, licenca MIT)
+  https://github.com/adefossez/demucs
+Transcricao de notas: Basic Pitch (Spotify, licenca Apache 2.0)
+  https://github.com/spotify/basic-pitch
+Letra: Whisper large-v3-turbo (OpenAI, licenca MIT), via faster-whisper e CTranslate2 (MIT)
+Sons do MIDI: GeneralUser GS 2.0 (S. Christian Collins)
+  https://www.schristiancollins.com
+Interface: Qt 6 / PySide6 (LGPL v3) - https://www.qt.io
+Audio e video: FFmpeg (GPL v3) com x264 e Rubber Band - https://ffmpeg.org
+  Executado como programa separado (python\Lib\site-packages\imageio_ffmpeg\binaries).
+  Codigo-fonte desta compilacao: https://www.gyan.dev/ffmpeg/builds/
+Python 3.12 (PSF), NumPy, SciPy (BSD), ONNX Runtime (MIT), Mido (MIT), TinySoundFont (MIT),
+sounddevice / PortAudio (MIT), PyAV (BSD).
+
+O texto de cada licenca acompanha o respectivo componente em python\Lib\site-packages.
+Use o programa com musicas que voce tem direito de usar.

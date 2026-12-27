@@ -1,1 +1,34 @@
-# karaoke-midi
+# Karaokê MIDI
+
+Tira a voz do cantor de uma música, mantém os instrumentos e os backing vocals e cria um MIDI com a letra sincronizada. Roda no seu computador, sem internet; a música não é enviada para lugar nenhum.
+
+## Instalar (Windows 10 ou 11, 64 bits)
+
+**[Baixar o instalador](https://github.com/Douglaslopes24/karaoke-midi/releases/latest/download/Instalar-Karaoke-MIDI.exe)** (1,2 GB), dê dois cliques nele e siga as telas. Tudo vem junto: não precisa instalar Python nem baixar modelos. Ocupa cerca de 1,7 GB; recomendado ter 8 GB de memória.
+
+O instalador não tem assinatura digital paga, então o Windows pode mostrar "O Windows protegeu o computador". Clique em **Mais informações** e depois em **Executar assim mesmo**.
+
+## Usar
+
+1. Arraste a música para a janela.
+2. Escolha o idioma. Se tiver a letra, cole: ela sai sem erros.
+3. Espere. O resultado abre sozinho.
+
+| Aba | O que dá para fazer |
+|---|---|
+| Karaokê | Cantar com a letra na tela, acordes, voz guia e tela cheia (F11) |
+| Mixer | Volume de cada instrumento; instrumento e volume de cada trilha do MIDI |
+| Letra | Corrigir texto e tempo, colar a letra certa, sincronizar de ouvido (F8) |
+| Exportar | MIDI, KAR, MP3, WAV, vídeo MP4, letra, cifra e faixas separadas |
+
+Embaixo ficam o tom, a velocidade e a chave **Áudio / MIDI**, que mostra como o MIDI vai soar. Tom e velocidade também valem para os arquivos exportados.
+
+## Limites
+
+- MIDI guarda notas, não som: nele os backing vocals viram um coro ("aah") cantando as notas, sem palavras. No MP3 e no vídeo eles são os originais.
+- Violão/guitarra e piano/teclado têm trilha própria. Sanfona, metais, cordas e outros ficam juntos em "Outros instrumentos".
+- Notas, acordes e letra são detectados automaticamente e têm erros. Confira antes de usar profissionalmente.
+
+## Para desenvolvedores
+
+`python -m pytest tests` roda os testes. `instalador/montar.py` gera o instalador a partir do Linux (veja o começo do arquivo). Os modelos ficam em `modelos/` ou na pasta indicada por `KARAOKE_MIDI_MODELOS`. Licenças em `instalador/LICENCAS.txt`.
