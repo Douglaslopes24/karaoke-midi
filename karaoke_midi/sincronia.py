@@ -19,7 +19,7 @@ _SR = 16000
 _QUADRO = 320                    # 20 ms
 _BLOCO, _MARGEM = 24 * 50, 2 * 50        # em quadros
 _BRANCO = 0
-CERTEZA = 0.05                   # abaixo disso, a letra e de outra musica
+CERTEZA = 0.02                   # abaixo disso, a letra e de outra musica (medido: certas > 0,04; erradas < 0,015)
 _LETRAS = None
 
 
