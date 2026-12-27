@@ -3,7 +3,7 @@ import os
 import sys
 from pathlib import Path
 
-VERSAO = "2.1"
+VERSAO = "2.2"
 RAIZ = Path(__file__).resolve().parent.parent
 
 

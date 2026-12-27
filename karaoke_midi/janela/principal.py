@@ -18,7 +18,7 @@ from ..exportar import exportar
 from ..harmonia import nome_tom
 from ..projeto import Projeto, analisar
 from . import estilo
-from .paginas import Exportar, Letra, Mixer, rotulo
+from .paginas import Exportar, Letra, Mixer, RotuloCurto, rotulo
 from .tarefa import Tarefa
 from .tela_letra import TelaLetra
 from .tocador import Tocador, preparar_faixas, preparar_midi
@@ -93,8 +93,8 @@ class Principal(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Karaokê MIDI")
-        self.resize(1180, 740)
-        self.setMinimumSize(920, 600)
+        self.setMinimumSize(860, 480)
+        self._caber_na_tela()
         self.setAcceptDrops(True)
         self.ajustes = QSettings("KaraokeMIDI", "KaraokeMIDI")
         self.biblioteca = Path(self.ajustes.value("pasta") or caminhos.pasta_padrao())
@@ -105,6 +105,15 @@ class Principal(QMainWindow):
         self._ligar()
         self._listar()
         self._pagina("vazio")
+
+    def _caber_na_tela(self):
+        """Centralizada e inteira na tela, sem passar por baixo da barra de tarefas."""
+        livre = self.screen().availableGeometry()
+        moldura = 40                                    # barra de titulo, que fica fora do tamanho da janela
+        larg, alt = min(1180, livre.width() - 16), min(740, livre.height() - moldura - 8)
+        self.resize(larg, alt)
+        self.move(livre.x() + (livre.width() - self.width()) // 2,
+                  livre.y() + max(0, (livre.height() - self.height() - moldura) // 2))
 
     # ---- montagem ----
 
@@ -185,7 +194,7 @@ class Principal(QMainWindow):
         v.setSpacing(0)
         cab = QHBoxLayout()
         cab.setContentsMargins(20, 16, 20, 4)
-        self.titulo = rotulo("", "titulo")
+        self.titulo = RotuloCurto("titulo")
         self.dados = rotulo("", "apagado")
         cab.addWidget(self.titulo, 1)
         cab.addWidget(self.dados)
@@ -290,6 +299,7 @@ class Principal(QMainWindow):
 
     def _listar(self, abrir=None):
         """Lateral: a fila em cima, depois os karaokes prontos (mais novos primeiro)."""
+        vendo = self._selecionado()
         self.lista.blockSignals(True)
         self.lista.clear()
         for ped in self.pedidos:
@@ -311,8 +321,18 @@ class Principal(QMainWindow):
             if a.parent == (abrir or (self.p and self.p.pasta)):
                 atual = i
         self.lista.blockSignals(False)
+        if isinstance(vendo, Pedido) and vendo in self.pedidos and not abrir:
+            atual = vendo.item                          # nao tira a pessoa do que ela estava olhando
         if atual:
             self.lista.setCurrentItem(atual)
+
+    def retomar(self):
+        """Ao abrir o programa, volta para a ultima musica em que se mexeu (ou a mais nova)."""
+        itens = [self.lista.item(i) for i in range(self.lista.count())]
+        ultima = self.ajustes.value("aberta", "")
+        item = next((i for i in itens if str(i.data(Qt.UserRole)) == ultima), itens[0] if itens else None)
+        if item:
+            self.lista.setCurrentItem(item)
 
     def _texto_pedido(self, ped):
         if ped.item:
@@ -489,6 +509,18 @@ class Principal(QMainWindow):
             QMessageBox.warning(self, "Karaokê MIDI", str(e))
             return
         self._fechar_projeto()
+        try:
+            self._mostrar_projeto(p)
+        except Exception as e:                          # melhor avisar do que mostrar a tela pela metade
+            logging.exception("abrir projeto")
+            self.p = None
+            self._pagina("vazio")
+            QMessageBox.warning(self, "Karaokê MIDI", f"Não consegui mostrar esta música.\n\n{type(e).__name__}: {e}\n\n"
+                                f"Os detalhes estão em {pasta_dados() / 'registro.txt'}")
+            return
+        self.ajustes.setValue("aberta", str(pasta))
+
+    def _mostrar_projeto(self, p):
         self.p = p
         for w, v in ((self.tom, p.semitons), (self.vel, round(p.velocidade * 100))):
             w.blockSignals(True)
@@ -735,4 +767,6 @@ def iniciar():
     musicas = [Path(a) for a in sys.argv[1:] if Path(a).is_file()]
     if musicas:
         QTimer.singleShot(0, lambda: j.adicionar(musicas))
+    else:
+        QTimer.singleShot(0, j.retomar)
     return app, j

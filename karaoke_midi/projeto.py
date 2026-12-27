@@ -98,8 +98,8 @@ class Projeto:
 
 
 def nome_de_pasta(titulo):
-    """Nome aceito pelo Windows."""
-    t = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", titulo).strip(" .")[:100].strip(" .") or "musica"
+    """Nome aceito pelo Windows, curto para o caminho inteiro nao passar de 260 letras."""
+    t = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", titulo).strip(" .")[:80].strip(" .") or "musica"
     if re.fullmatch(r"(?i)con|prn|aux|nul|com\d|lpt\d", t.split(".")[0]):
         t = "_" + t
     return t

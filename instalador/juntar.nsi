@@ -12,7 +12,7 @@ SetCompressor lzma
 Icon "..\recursos\icone.ico"
 XPStyle on
 ManifestDPIAware true
-!define VERSAO "2.1"
+!define VERSAO "2.2"
 ShowInstDetails nevershow
 AutoCloseWindow true
 SubCaption 3 " "

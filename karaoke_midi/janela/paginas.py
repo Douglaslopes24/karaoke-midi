@@ -1,5 +1,5 @@
 """As abas de um projeto: mixer, letra e exportar."""
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
                                QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
@@ -18,6 +18,32 @@ def rotulo(texto, nome=None, quebra=False):
         r.setObjectName(nome)
     r.setWordWrap(quebra)
     return r
+
+
+class RotuloCurto(QLabel):
+    """Uma linha so: o que nao cabe vira reticencias, sem alargar a janela."""
+
+    def __init__(self, nome):
+        super().__init__(objectName=nome)
+        self._texto = ""
+
+    def setText(self, texto):
+        self._texto = texto
+        self.setToolTip(texto)
+        self._encurtar()
+
+    def _encurtar(self):
+        super().setText(self.fontMetrics().elidedText(self._texto, Qt.ElideRight, max(0, self.width() - 4)))
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._encurtar()
+
+    def minimumSizeHint(self):
+        return QSize(80, super().minimumSizeHint().height())
+
+    def sizeHint(self):
+        return self.minimumSizeHint()
 
 
 def rolavel(w):
@@ -66,7 +92,7 @@ class Mixer(QWidget):
         mudo = QPushButton("Mudo", checkable=True, checked=f.muda)
         no_midi = QCheckBox(checked=f.no_midi and quantas > 0, enabled=quantas > 0)
         no_midi.setToolTip(f"{quantas} notas" if quantas else "Nenhuma nota encontrada nesta faixa")
-        if nome == "voz" and quantas:
+        if n == "voz" and quantas:
             no_midi.setToolTip("Desmarcada, a melodia vai no MIDI sem som: não toca, mas o karaokê consegue dar nota.")
         vm = QSlider(Qt.Horizontal, minimum=0, maximum=127, value=f.volume_midi, enabled=quantas > 0)
         vm.setAccessibleName(f"Volume MIDI de {NOMES[n]}")

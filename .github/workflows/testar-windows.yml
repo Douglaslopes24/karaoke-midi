@@ -3,7 +3,7 @@ name: Testar instalador no Windows
 on:
   push:
     branches: [main]
-    paths: [BAIXAR/Instalar-Karaoke-MIDI.exe, .github/workflows/testar-windows.yml, tests/windows_instalado.py]
+    paths: [BAIXAR/Instalar-Karaoke-MIDI.exe, .github/workflows/testar-windows.yml, tests/windows_instalado.py, tests/windows_janela.py]
   workflow_dispatch:
 permissions:
   contents: read
@@ -40,6 +40,10 @@ jobs:
           $s.Dispose()
           & "$env:LOCALAPPDATA\Programs\Karaoke MIDI\python\python.exe" -I -X utf8 "pasta extraida\tests\windows_instalado.py" "$env:LOCALAPPDATA\Programs\Karaoke MIDI\app" voz.wav saida
           if ($LASTEXITCODE) { throw "falhou" }
+      - name: Abrir a musica na janela, fechar e abrir de novo
+        run: |
+          & "$env:LOCALAPPDATA\Programs\Karaoke MIDI\python\python.exe" -I -X utf8 "pasta extraida\tests\windows_janela.py" "$env:LOCALAPPDATA\Programs\Karaoke MIDI\app" "$pwd\saida" mixer.png
+          if ($LASTEXITCODE) { throw "falhou" }
       - name: Abrir o programa
         run: |
           Start-Process "$env:LOCALAPPDATA\Programs\Karaoke MIDI\Karaoke MIDI.exe"
@@ -62,6 +66,7 @@ jobs:
           name: resultado
           path: |
             tela.png
+            mixer.png
             saida/**/*.mid
             saida/**/*.kar
           if-no-files-found: ignore
