@@ -4,11 +4,12 @@ from pathlib import Path
 
 import numpy as np
 
-from . import audio, harmonia, letra, midi, sintetizar, video
+from . import audio, harmonia, letra, melodia, midi, sintetizar, video
 from .projeto import nome_de_pasta
 from .separar import NOMES
 
 ITENS = {
+    "pontos": "Karaokê que dá nota, com o som original (UltraStar: .txt + .mp3)",
     "mid": "MIDI com letra (.mid)",
     "kar": "Karaokê MIDI (.kar)",
     "mp3": "Playback em MP3, com os backing vocals de verdade",
@@ -19,8 +20,8 @@ ITENS = {
     "cifra": "Cifra: letra com acordes (.txt)",
     "faixas": "Faixas separadas (.wav)",
 }
-PADRAO = ("mid", "kar", "mp3", "letra")
-PRECISA_DE_LETRA = ("video", "letra", "kar")
+PADRAO = ("pontos", "mid", "kar", "mp3", "letra")
+PRECISA_DE_LETRA = ("video", "letra", "kar", "pontos")
 
 
 def misturar(p, faixas):
@@ -87,6 +88,11 @@ def exportar(p, destino, itens, imagem=None, progresso=lambda f, t: None) -> lis
     destino = Path(destino)
     destino.mkdir(parents=True, exist_ok=True)
     itens = [i for i in ITENS if i in itens and (p.palavras or i not in PRECISA_DE_LETRA)]
+    if "pontos" in itens:
+        if not melodia.do_projeto(p):
+            itens.remove("pontos")
+        elif "mp3" not in itens:                         # o .txt aponta para ele
+            itens.append("mp3")
     nome = nome_de_pasta(p.titulo)
     ajuste = (f" (tom {p.semitons:+d})" if p.semitons else "") + (f" ({p.velocidade:.0%})" if p.velocidade != 1 else "")
     nome += ajuste
@@ -108,6 +114,8 @@ def exportar(p, destino, itens, imagem=None, progresso=lambda f, t: None) -> lis
         progresso(0.15 + 0.85 * i / len(itens), f"Criando: {ITENS[item]}")
         if item == "mid":
             midi.montar(p, p.semitons, p.velocidade).save(arquivo(".mid"))
+        elif item == "pontos":
+            arquivo(" - playback.txt").write_text(melodia.ultrastar(p, f"{nome} - playback.mp3"), "utf-8")
         elif item == "kar":
             midi.montar(p, p.semitons, p.velocidade, kar=True).save(arquivo(".kar"))
         elif item in ("mp3", "wav"):

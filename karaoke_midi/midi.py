@@ -5,7 +5,8 @@ import mido
 import numpy as np
 from scipy.ndimage import gaussian_filter1d
 
-from . import harmonia
+from . import harmonia, melodia
+from .notas import Nota
 from .projeto import INSTRUMENTOS
 from .separar import FAIXAS, NOMES
 
@@ -101,19 +102,34 @@ def montar(p, semitons=0, velocidade=1.0, kar=False, com_letra=True):
         ritmo += [(mapa.tick(t * v), 1, mido.MetaMessage("marker", text=harmonia.nome_acorde(a, b, semitons)))
                   for t, a, b in p.acordes]
     m.tracks.append(_trilha(ritmo, "Soft Karaoke" if kar else p.titulo))
+    sil = melodia.do_projeto(p) if com_letra else []
     if com_letra and p.palavras:
-        m.tracks.append(_trilha_letra(p, mapa, v, kar))
+        m.tracks.append(_trilha_letra(p, sil or _sem_melodia(p.palavras), mapa, v, kar))
     for nome in FAIXAS:
         f = p.faixas.get(nome)
-        if not f or not f.no_midi or not p.notas.get(nome):
+        # A melodia da voz vai sempre, nem que seja muda: e por ela que os karaokes dao nota.
+        if not f or not p.notas.get(nome) or not (f.no_midi or nome == "voz"):
             continue
         ns = [replace(n, inicio=n.inicio * v, fim=n.fim * v,
                       altura=n.altura if nome == "bateria" else min(127, max(0, n.altura + semitons)))
-              for n in p.notas[nome]]
+              for n in (_notas_da_melodia(sil) if nome == "voz" and sil else p.notas[nome])]
         programa = None if nome == "bateria" else INSTRUMENTOS[f.instrumento]
-        m.tracks.append(_trilha_notas(NOMES[nome], ns, _CANAIS[nome], programa, f.volume_midi,
+        m.tracks.append(_trilha_notas(_NO_MIDI.get(nome, NOMES[nome]), ns, _CANAIS[nome], programa,
+                                      f.volume_midi if f.no_midi else 0,
                                       _POSICAO.get(nome, 64), mapa))
     return m
+
+
+# Os karaokes acham a melodia pelo nome da trilha; "vocals" no backing os confundiria.
+_NO_MIDI = {"voz": "Melodia (voz)", "backing": "Coro"}
+
+
+def _notas_da_melodia(sil):
+    return [Nota(s.inicio, s.fim, s.altura, 100) for s in sil if s.altura is not None]
+
+
+def _sem_melodia(palavras):
+    return [melodia.Silaba(w.texto, w.inicio, w.fim, None, True, w.nova_linha) for w in palavras]
 
 
 def _armadura(tom, semitons):
@@ -122,22 +138,25 @@ def _armadura(tom, semitons):
     return nomes[(tom[0] + semitons) % 12]
 
 
-def _trilha_letra(p, mapa, v, kar):
+def _trilha_letra(p, sil, mapa, v, kar):
     ev = [(0, -1, mido.MetaMessage("text", text=t))
           for t in ("@L" + _LINGUAS.get(p.idioma, "PORT"), "@T" + _latin(p.titulo))] if kar else []
+    sil = [s for s in sil if s.texto]
     ultimo, linha = 0, -1
-    for i, w in enumerate(p.palavras):
-        linha += w.nova_linha
-        texto = _latin(w.texto)
-        fim_linha = i + 1 == len(p.palavras) or p.palavras[i + 1].nova_linha
-        ultimo = max(ultimo, mapa.tick(w.inicio * v))       # a ordem da letra nunca se inverte
+    for i, s in enumerate(sil):
+        linha += s.nova_linha
+        texto = _latin(s.texto)
+        prox = sil[i + 1] if i + 1 < len(sil) else None
+        fim_linha = prox is None or prox.nova_linha
+        espaco = "" if fim_linha or not prox.palavra else " "
+        ultimo = max(ultimo, mapa.tick(s.inicio * v))       # a ordem da letra nunca se inverte
         if kar:
             # "\\" limpa a tela, "/" pula linha; por isso saem do texto.
             texto = texto.replace("\\", "").replace("/", "-").lstrip("@")
-            prefixo = ("\\" if linha % 4 == 0 else "/") if w.nova_linha else ""
-            ev.append((ultimo, i, mido.MetaMessage("text", text=prefixo + texto + ("" if fim_linha else " "))))
+            prefixo = ("\\" if linha % 4 == 0 else "/") if s.nova_linha else ""
+            ev.append((ultimo, i, mido.MetaMessage("text", text=prefixo + texto + espaco)))
         else:
-            ev.append((ultimo, i, mido.MetaMessage("lyrics", text=texto + ("\r" if fim_linha else " "))))
+            ev.append((ultimo, i, mido.MetaMessage("lyrics", text=texto + ("\r" if fim_linha else espaco))))
     return _trilha(ev, "Words" if kar else "Letra")
 
 

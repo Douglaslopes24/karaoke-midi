@@ -66,6 +66,8 @@ class Mixer(QWidget):
         mudo = QPushButton("Mudo", checkable=True, checked=f.muda)
         no_midi = QCheckBox(checked=f.no_midi and quantas > 0, enabled=quantas > 0)
         no_midi.setToolTip(f"{quantas} notas" if quantas else "Nenhuma nota encontrada nesta faixa")
+        if nome == "voz" and quantas:
+            no_midi.setToolTip("Desmarcada, a melodia vai no MIDI sem som: não toca, mas o karaokê consegue dar nota.")
         vm = QSlider(Qt.Horizontal, minimum=0, maximum=127, value=f.volume_midi, enabled=quantas > 0)
         vm.setAccessibleName(f"Volume MIDI de {NOMES[n]}")
 

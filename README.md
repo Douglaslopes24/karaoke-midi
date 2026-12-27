@@ -12,6 +12,8 @@ Tudo vem junto: não precisa instalar Python nem baixar modelos. Ocupa cerca de 
 
 O instalador não tem assinatura digital paga, então o Windows pode mostrar "O Windows protegeu o computador". Clique em **Mais informações** e depois em **Executar assim mesmo**.
 
+**Já tem o programa instalado?** Feche-o e abra o [atualizador](https://github.com/Douglaslopes24/karaoke-midi/raw/main/BAIXAR/Atualizar-Karaoke-MIDI.exe) (menos de 1 MB). As músicas já feitas continuam lá.
+
 ## Usar
 
 1. Arraste a música para a janela.
@@ -26,6 +28,12 @@ O instalador não tem assinatura digital paga, então o Windows pode mostrar "O 
 | Exportar | MIDI, KAR, MP3, WAV, vídeo MP4, letra, cifra e faixas separadas |
 
 Embaixo ficam o tom, a velocidade e a chave **Áudio / MIDI**, que mostra como o MIDI vai soar. Tom e velocidade também valem para os arquivos exportados.
+
+## Karaokê com pontuação
+
+Na aba Exportar, marque **Karaokê que dá nota**. Copie para a pasta do karaokê os dois arquivos juntos, sem mudar os nomes: `Música - playback.txt` e `Música - playback.mp3`. É o formato UltraStar: toca o som original e vale pontos. O `.kar` e o `.mid` também levam a melodia da voz e valem pontos, mas tocam com som de MIDI.
+
+Para músicas feitas antes da versão 2.1, basta abrir e exportar de novo.
 
 ## Limites
 

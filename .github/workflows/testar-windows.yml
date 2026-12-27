@@ -26,6 +26,11 @@ jobs:
           $p = Start-Process ".\pasta extraida\BAIXAR\Instalar-Karaoke-MIDI.exe" -ArgumentList '/S' -Wait -PassThru
           if ($p.ExitCode) { throw "codigo $($p.ExitCode)" }
           Get-ChildItem "$env:LOCALAPPDATA\Programs\Karaoke MIDI"
+      - name: Atualizar por cima
+        run: |
+          $p = Start-Process ".\pasta extraida\BAIXAR\Atualizar-Karaoke-MIDI.exe" -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode) { throw "codigo $($p.ExitCode)" }
+          Select-String VERSAO "$env:LOCALAPPDATA\Programs\Karaoke MIDI\app\karaoke_midi\caminhos.py"
       - name: Processar uma musica
         run: |
           Add-Type -AssemblyName System.Speech

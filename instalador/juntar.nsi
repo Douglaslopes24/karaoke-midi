@@ -1,5 +1,7 @@
 ; Instalador pequeno para baixar pelo ZIP do GitHub: junta os pedacos (< 100 MB cada) e abre o instalador completo.
-; makensis -DPARTES=<quantidade> -DTAMANHO=<bytes do instalador completo> -DSAIDA=<arquivo.exe> juntar.nsi
+; Os pedacos trazem a base (modelos e bibliotecas); o codigo do programa vai aqui, sempre na versao atual.
+; makensis -DAPP=<pasta app montada> -DPARTES=<quantidade> -DTAMANHO=<bytes do instalador completo> -DSAIDA=<arquivo.exe> juntar.nsi
+; Sem PARTES, vira o atualizador: so troca o codigo de quem ja tem o programa instalado.
 Target amd64-unicode
 !include LogicLib.nsh
 Name "Karaokê MIDI"
@@ -10,6 +12,7 @@ SetCompressor lzma
 Icon "..\recursos\icone.ico"
 XPStyle on
 ManifestDPIAware true
+!define VERSAO "2.1"
 ShowInstDetails nevershow
 AutoCloseWindow true
 SubCaption 3 " "
@@ -18,6 +21,7 @@ Page instfiles
 
 Section
   InitPluginsDir
+!ifdef PARTES
   SetDetailsPrint textonly
   DetailPrint "Preparando a instalação. Pode levar alguns minutos..."
   StrCpy $R0 ""                                   ; lista para o copy /b
@@ -50,12 +54,46 @@ Section
     SetErrorLevel 4
     Quit
   ${EndIf}
-  HideWindow
-  ${If} ${Silent}
-    ExecWait '"$PLUGINSDIR\Instalar.exe" /S' $1
-  ${Else}
-    ExecWait '"$PLUGINSDIR\Instalar.exe"' $1
+  DetailPrint "Instalando. Pode levar alguns minutos..."
+  ExecWait '"$PLUGINSDIR\Instalar.exe" /S' $1
+  Delete "$PLUGINSDIR\Instalar.exe"
+  ${If} $1 != 0
+    MessageBox MB_ICONSTOP "A instalação não terminou. Se o Karaokê MIDI estiver aberto, feche-o. Confira também se há 4 GB livres no disco, e tente de novo." /SD IDOK
+    SetErrorLevel $1
+    Quit
   ${EndIf}
-  SetErrorLevel $1
+!endif
+  ReadRegStr $4 HKCU "Software\KaraokeMIDI" "Instalado"
+  ${IfNot} ${FileExists} "$4\app\abrir.pyw"
+    MessageBox MB_ICONEXCLAMATION "O Karaokê MIDI não está instalado neste computador. Use o instalador completo." /SD IDOK
+    SetErrorLevel 3
+    Quit
+  ${EndIf}
+  ; Troca a pasta inteira: um .pyc antigo valeria mais que o .py novo.
+  tentar:
+  ClearErrors
+  FileOpen $3 "$4\python\pythonw.exe" a                         ; falha se o programa estiver aberto
+  ${If} ${Errors}
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "O Karaokê MIDI está aberto. Feche o programa e tente de novo." /SD IDCANCEL IDRETRY tentar
+    SetErrorLevel 2
+    Quit
+  ${EndIf}
+  FileClose $3
+  RMDir /r "$4\app\karaoke_midi"
+  ClearErrors
+  SetOutPath "$4\app"
+  File "${APP}\abrir.pyw"
+  File /r "${APP}\karaoke_midi"
+  File /r "${APP}\recursos"
+  ${If} ${Errors}
+    MessageBox MB_ICONSTOP "Não consegui copiar os arquivos. Confira o espaço livre no disco e tente de novo." /SD IDOK
+    SetErrorLevel 4
+    Quit
+  ${EndIf}
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\KaraokeMIDI" "DisplayVersion" "${VERSAO}"
+  HideWindow
+  MessageBox MB_YESNO|MB_ICONINFORMATION "Pronto! Karaokê MIDI ${VERSAO} instalado.$\r$\n$\r$\nQuer abrir agora?" /SD IDNO IDNO fim
+    Exec '"$4\Karaoke MIDI.exe"'
+  fim:
   SetOutPath "$TEMP"                              ; libera a pasta para ser apagada
 SectionEnd

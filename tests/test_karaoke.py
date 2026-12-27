@@ -2,7 +2,7 @@ import mido
 import numpy as np
 import pytest
 
-from karaoke_midi import audio, exportar, harmonia, letra, midi, notas, projeto, separar, sintetizar, tela, video
+from karaoke_midi import audio, exportar, harmonia, letra, melodia, midi, notas, projeto, separar, sintetizar, tela, video
 from karaoke_midi.letra import Palavra
 from karaoke_midi.notas import Nota
 from karaoke_midi.projeto import Faixa, Projeto
@@ -257,3 +257,62 @@ def test_mudar_tom_fica_afinado(semitons, vel):
     m = y[0][audio.SR:4 * audio.SR]
     pico = np.argmax(np.abs(np.fft.rfft(m * np.hanning(len(m)), 24 * audio.SR))) / 24
     assert abs(1200 * np.log2(pico / (110 * 2 ** (semitons / 12)))) < 3
+
+
+@pytest.mark.parametrize("palavra, partes", [
+    ("coração", "co-ra-ção"), ("quero", "que-ro"), ("trabalho", "tra-ba-lho"), ("saúde", "sa-ú-de"),
+    ("amor,", "a-mor,"), ("cantando", "can-tan-do"), ("é", "é"), ("Brasil", "Bra-sil"), ("guitarra", "gui-tar-ra"),
+    ("hmm", "hmm"), ("aquele", "a-que-le"), ("não", "não")])
+def test_silabas(palavra, partes):
+    assert "-".join(melodia.silabas(palavra)) == partes
+
+
+def cantada(tmp_path=None, **k):
+    ps = [Palavra("canta", i, i + .8, i % 4 == 0) for i in range(1, 15)]
+    # Cada palavra: duas notas, a primeira um pouco depois do inicio que o reconhecedor deu.
+    voz = [Nota(w.inicio + d, w.inicio + d + .3, 60 + j + i % 5, 90) for i, w in enumerate(ps) for j, d in enumerate((.15, .45))]
+    return novo(tmp_path, palavras=ps, faixas={"piano": Faixa(), "voz": Faixa(no_midi=False, instrumento="Flauta")},
+                notas={"piano": [Nota(1, 2, 60, 90)], "voz": voz}, **k)
+
+
+@pytest.mark.parametrize("kar", [False, True])
+def test_melodia_comeca_com_as_silabas(kar):
+    m = midi.montar(cantada(), 2, 1.25, kar=kar)
+    t = next(t for t in m.tracks if t.name == "Melodia (voz)")
+    assert next(e.value for e in t if e.type == "control_change" and e.control == 7) == 0       # muda, mas presente
+    def tempos(t, tipo):
+        s, saida = 0, []
+        for e in t:
+            s += e.time
+            if e.type == tipo and not getattr(e, "text", "").startswith("@"):
+                saida.append(s)
+        return saida
+    letra_ = next(t for t in m.tracks if t.name == ("Words" if kar else "Letra"))
+    assert tempos(t, "note_on") == tempos(letra_, "text" if kar else "lyrics") and len(tempos(t, "note_on")) == 28
+    assert [e.note for e in t if e.type == "note_on"][:3] == [62, 63, 63]
+
+
+def test_ultrastar():
+    p = cantada(semitons=1)
+    p.palavras.append(Palavra("fim", 18, 18.5))          # sem nota: aparece, mas nao vale pontos
+    ls = melodia.ultrastar(p, "a.mp3").splitlines()
+    assert "#MP3:a.mp3" in ls and "#BPM:750" in ls and "#GAP:1150" in ls
+    notas_ = [l for l in ls if l[0] in ":F"]
+    assert notas_[:3] == [": 0 15 1 can", ": 15 15 2 ta", ": 50 15 2  can"]
+    assert notas_[-1].startswith("F ") and notas_[-1].endswith(" 0  fim")
+    fim = 0
+    for l in notas_:
+        ini, dur = map(int, l.split()[1:3])
+        assert ini >= fim and dur > 0
+        fim = ini + dur
+
+
+def test_exportar_pontos_leva_o_mp3(tmp_path):
+    p = cantada(tmp_path / "p")
+    (p.pasta / "faixas").mkdir(parents=True)
+    for n in p.faixas:
+        audio.salvar(p.caminho_faixa(n), np.zeros((2, audio.SR * 20), np.float32))
+    fs = exportar.exportar(p, tmp_path, ["pontos"])
+    assert [f.name for f in fs] == ["Canção - playback.txt", "Canção - playback.mp3"]
+    assert f"#MP3:{fs[1].name}" in fs[0].read_text("utf-8")
+    assert not exportar.exportar(novo(tmp_path), tmp_path, ["pontos"])
