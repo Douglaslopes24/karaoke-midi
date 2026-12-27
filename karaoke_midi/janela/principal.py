@@ -8,15 +8,16 @@ from pathlib import Path
 
 from PySide6.QtCore import (QLibraryInfo, QPointF, QRectF, QSettings, QSize, Qt, QTimer, QTranslator, QUrl)
 from PySide6.QtGui import QColor, QDesktopServices, QIcon, QKeySequence, QPainter, QPixmap, QPolygonF, QShortcut
-from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout,
                                QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPlainTextEdit,
                                QProgressBar, QPushButton, QSlider, QSpinBox, QStackedWidget, QTabWidget, QVBoxLayout,
                                QWidget)
 
-from .. import caminhos
+from .. import caminhos, oficina
 from ..exportar import exportar
 from ..harmonia import nome_tom
-from ..projeto import Projeto, analisar
+from ..letra import Palavra
+from ..projeto import PROVISORIA, Projeto
 from . import estilo
 from .paginas import Exportar, Letra, Mixer, RotuloCurto, rotulo
 from .tarefa import Tarefa
@@ -41,6 +42,19 @@ class Pedido:
     item: object = field(default=None, repr=False)
 
 
+def analisar(musica, biblioteca, idioma, texto, progresso, placa=True):
+    try:
+        return Projeto.abrir(oficina.pedir("analisar", progresso, placa, pasta_dados() / "registro.txt", musica=str(musica),
+                                           destino=str(biblioteca), idioma=idioma, texto=texto))
+    except BaseException:                       # cancelado ou caiu: o outro processo nao teve como limpar
+        shutil.rmtree(Path(biblioteca) / PROVISORIA, ignore_errors=True)
+        raise
+
+
+def refazer_letra(pasta, texto, ouvir, progresso, placa=True):
+    return oficina.pedir("letra", progresso, placa, pasta_dados() / "registro.txt", pasta=str(pasta), texto=texto, ouvir=ouvir)
+
+
 def minutos(t):
     return f"{int(t) // 60}:{int(t) % 60:02d}"
 
@@ -63,7 +77,7 @@ def desenho(tipo, cor=estilo.SOBRE_DESTAQUE):
 
 
 class NovaMusica(QDialog):
-    def __init__(self, pai, musicas, idioma):
+    def __init__(self, pai, musicas, idioma, placa=True):
         super().__init__(pai)
         self.setWindowTitle("Nova música" if len(musicas) == 1 else f"{len(musicas)} músicas")
         self.setMinimumWidth(480)
@@ -81,6 +95,10 @@ class NovaMusica(QDialog):
                                                     "Se deixar vazio, o programa ouve a música e escreve a letra.")
         self.texto.setVisible(len(musicas) == 1)
         v.addWidget(self.texto)
+        self.placa = QCheckBox("Usar a placa de vídeo para aliviar o processador", checked=placa)
+        self.placa.setToolTip("Serve qualquer placa com DirectX 12 (NVIDIA, AMD ou Intel). Se ela não der conta, o programa\n"
+                              "continua sozinho pelo processador. Desmarque se a imagem travar durante o processamento.")
+        v.addWidget(self.placa)
         b = QDialogButtonBox()
         b.addButton("Cancelar", QDialogButtonBox.RejectRole)
         b.addButton("Criar karaokê", QDialogButtonBox.AcceptRole).setObjectName("principal")
@@ -99,6 +117,7 @@ class Principal(QMainWindow):
         self.ajustes = QSettings("KaraokeMIDI", "KaraokeMIDI")
         self.biblioteca = Path(self.ajustes.value("pasta") or caminhos.pasta_padrao())
         self.p, self.pedidos, self.t_fila, self.t_som, self.t_midi, self.t_exp = None, [], None, None, None, None
+        self.t_letra = None
         self._velhas = set()                     # tarefas trocadas por outras, ate terminarem
         self.tocador = Tocador(self)
         self._montar()
@@ -280,6 +299,8 @@ class Principal(QMainWindow):
         self.mixer.audio_mudou.connect(self._volumes)
         self.letra.mudou.connect(self._letra_mudou)
         self.letra.ouvir.connect(self._ouvir_de)
+        self.letra.refazer.connect(self._refazer_letra)
+        self.letra.parar.connect(self._parar_letra)
         self.exportar.pedido.connect(self._exportar)
         self.exportar.abrir_pasta.connect(self._abrir_pasta)
         QShortcut(QKeySequence("F11"), self, self._tela_cheia)
@@ -361,10 +382,14 @@ class Principal(QMainWindow):
         if not musicas:
             QMessageBox.information(self, "Karaokê MIDI", "Não encontrei músicas aí.")
             return
-        d = NovaMusica(self, musicas, self.ajustes.value("idioma", "Português"))
+        d = NovaMusica(self, musicas, self.ajustes.value("idioma", "Português"), self._placa())
         if d.exec():
             self.ajustes.setValue("idioma", d.idioma.currentText())
+            self.ajustes.setValue("placa", int(d.placa.isChecked()))
             self.enfileirar(musicas, IDIOMAS[d.idioma.currentText()], d.texto.toPlainText())
+
+    def _placa(self):
+        return bool(int(self.ajustes.value("placa", 1)))
 
     def enfileirar(self, musicas, idioma, texto=""):
         novos = [Pedido(m, idioma, texto) for m in musicas]
@@ -379,7 +404,7 @@ class Principal(QMainWindow):
         ped = next((x for x in self.pedidos if not x.erro), None)
         if not ped:
             return
-        self.t_fila = t = Tarefa(lambda prog: analisar(ped.musica, self.biblioteca, ped.idioma, ped.texto, prog), self)
+        self.t_fila = t = Tarefa(lambda prog: analisar(ped.musica, self.biblioteca, ped.idioma, ped.texto, prog, self._placa()), self)
         t.ped = ped
         t.andamento.connect(lambda f, e: self._fila_andou(ped, f, e))
         t.pronto.connect(lambda p: self._fila_pronta(ped, p))
@@ -543,6 +568,7 @@ class Principal(QMainWindow):
         self._pagina("projeto")
 
     def _fechar_projeto(self):
+        self._parar_letra()
         self._adiar_som.stop()
         self._adiar_midi.stop()
         if self._adiar_salvar.isActive():
@@ -568,6 +594,44 @@ class Principal(QMainWindow):
             except OSError as e:
                 logging.exception("salvar")
                 self.aviso.setText(f"Não consegui salvar as mudanças: {e}")
+
+    def _refazer_letra(self, texto, ouvir):
+        """A IA trabalha noutro processo; se a pessoa trocar de musica, o resultado e descartado."""
+        p, placa = self.p, self._placa()
+        self._parar_letra()
+        self.t_letra = t = Tarefa(lambda prog: refazer_letra(p.pasta, texto, ouvir, prog, placa), self)
+
+        def pronto(d):
+            if self.t_letra is not t:
+                return
+            self.t_letra = None
+            self.letra.trabalhando(None)
+            palavras = [Palavra(**x) for x in d["palavras"]]
+            if not palavras:
+                QMessageBox.information(self, "Karaokê MIDI", "Não ouvi ninguém cantando nesta música.")
+                return
+            p.ouvidas = [Palavra(**x) for x in d["ouvidas"]]
+            self.letra.receber(palavras)
+
+        def falhou(m):
+            if self.t_letra is t:
+                self.t_letra = None
+                self.letra.trabalhando(None)
+                QMessageBox.warning(self, "Karaokê MIDI", m)
+
+        t.andamento.connect(lambda f, e: self.letra.trabalhando(f, e) if self.t_letra is t else None)
+        t.pronto.connect(pronto)
+        t.falhou.connect(falhou)
+        self._velhas.add(t)
+        t.finished.connect(lambda: self._velhas.discard(t))
+        self.letra.trabalhando(0, "Começando")
+        t.start()
+
+    def _parar_letra(self):
+        if self.t_letra:
+            self.t_letra.requestInterruption()
+            self.t_letra = None
+            self.letra.trabalhando(None)
 
     def _letra_mudou(self):
         self._mostrar_letra()
@@ -736,6 +800,7 @@ class Principal(QMainWindow):
 
 
 def pasta_dados():
+    """Ajustes e registro de erros."""
     base = os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share"
     p = Path(base) / "KaraokeMIDI"
     p.mkdir(parents=True, exist_ok=True)

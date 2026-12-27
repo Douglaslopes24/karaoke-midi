@@ -90,13 +90,33 @@ def test_fechar_e_abrir_volta_para_a_musica(tmp_path, abrir):
 
 
 def test_musica_processada_aparece(tmp_path, abrir, monkeypatch):
-    monkeypatch.setattr(principal, "analisar", lambda m, d, i, t, prog: criar(d, m.stem))
+    monkeypatch.setattr(principal, "analisar", lambda m, d, i, t, prog, placa: criar(d, m.stem))
     j = abrir()
     assert j.paginas.currentWidget() is j.vazio
     j.enfileirar([tmp_path / f"{LONGO}.mp3"], "pt")
     abrir.espera(lambda: j.p and j.t_fila is None)
     assert j.lista.count() == 1
     inteira(j)
+
+
+def test_sincronizar_e_ouvir_de_novo(tmp_path, abrir, monkeypatch):
+    criar(tmp_path / "b", "Uma")
+    pedidos = []
+
+    def ia(pasta, texto, ouvir, prog, placa):
+        pedidos.append((texto, ouvir))
+        prog(.5, "Encaixando a letra na voz")
+        return {"ouvidas": [], "palavras": [dict(texto="oi", inicio=3.0, fim=3.5, nova_linha=True)]}
+    monkeypatch.setattr(principal, "refazer_letra", ia)
+    j = abrir()
+    for botao in (j.letra.b_encaixar, j.letra.b_reouvir):
+        botao.click()
+        assert not j.letra.tabela.isEnabled()
+        abrir.espera(lambda: j.t_letra is None)
+        assert j.letra.tabela.isEnabled() and j.letra.tabela.rowCount() == 1 and j.letra.tabela.item(0, 0).text() == "0:03.00"
+        j.letra.b_volta.click()
+        assert j.letra.tabela.rowCount() == 4
+    assert pedidos[0][0].count("canta") == 14 and pedidos == [(pedidos[0][0], False), (None, True)]
 
 
 def test_janela_cabe_na_tela(tmp_path, abrir, monkeypatch):

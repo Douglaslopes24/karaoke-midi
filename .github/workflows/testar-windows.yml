@@ -3,7 +3,7 @@ name: Testar instalador no Windows
 on:
   push:
     branches: [main]
-    paths: [BAIXAR/Instalar-Karaoke-MIDI.exe, .github/workflows/testar-windows.yml, tests/windows_instalado.py, tests/windows_janela.py]
+    paths: [BAIXAR/Instalar-Karaoke-MIDI.exe, .github/workflows/testar-windows.yml, tests/windows_instalado.py, tests/windows_janela.py, tests/windows_placa.py]
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,11 +26,20 @@ jobs:
           $p = Start-Process ".\pasta extraida\BAIXAR\Instalar-Karaoke-MIDI.exe" -ArgumentList '/S' -Wait -PassThru
           if ($p.ExitCode) { throw "codigo $($p.ExitCode)" }
           Get-ChildItem "$env:LOCALAPPDATA\Programs\Karaoke MIDI"
-      - name: Atualizar por cima
+      - name: Atualizar baixando os componentes novos
         run: |
-          $p = Start-Process ".\pasta extraida\BAIXAR\Atualizar-Karaoke-MIDI.exe" -ArgumentList '/S' -Wait -PassThru
+          $d = "$env:LOCALAPPDATA\Programs\Karaoke MIDI"
+          Remove-Item "$d\app\modelos\extra-1.txt", "$d\app\modelos\alinhador.*"
+          New-Item -ItemType Directory sozinho | Out-Null
+          Copy-Item ".\pasta extraida\BAIXAR\Atualizar-Karaoke-MIDI.exe" sozinho
+          $p = Start-Process ".\sozinho\Atualizar-Karaoke-MIDI.exe" -ArgumentList '/S' -Wait -PassThru
           if ($p.ExitCode) { throw "codigo $($p.ExitCode)" }
-          Select-String VERSAO "$env:LOCALAPPDATA\Programs\Karaoke MIDI\app\karaoke_midi\caminhos.py"
+          if (-not (Test-Path "$d\app\modelos\alinhador.onnx")) { throw "faltou o alinhador" }
+          Select-String VERSAO "$d\app\karaoke_midi\caminhos.py"
+      - name: Conferir o caminho da placa de video
+        run: |
+          & "$env:LOCALAPPDATA\Programs\Karaoke MIDI\python\python.exe" -I -X utf8 "pasta extraida\tests\windows_placa.py" "$env:LOCALAPPDATA\Programs\Karaoke MIDI\app"
+          if ($LASTEXITCODE) { throw "falhou" }
       - name: Processar uma musica
         run: |
           Add-Type -AssemblyName System.Speech

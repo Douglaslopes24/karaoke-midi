@@ -1,5 +1,4 @@
 """Letra: reconhecimento da voz, correcao pela letra oficial e quebra em versos."""
-import os
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -10,6 +9,7 @@ import numpy as np
 
 from .audio import SR
 from .caminhos import modelo
+from .redes import nucleos
 
 
 @dataclass
@@ -21,13 +21,13 @@ class Palavra:
 
 
 def reconhecer(voz, idioma="pt", progresso=lambda f: None):
-    """Ouve a faixa so com a voz do cantor e devolve as palavras com o tempo de cada uma."""
+    """Ouve a faixa so com as vozes e devolve as palavras com o tempo de cada uma."""
     from faster_whisper import WhisperModel
     from scipy.signal import resample_poly
 
     mono = resample_poly(voz.mean(axis=0), 160, 441).astype(np.float32)
     rede = WhisperModel(str(modelo("whisper").resolve()), device="cpu", compute_type="int8",
-                        cpu_threads=os.cpu_count() or 4, local_files_only=True)
+                        cpu_threads=nucleos(), local_files_only=True)
     trechos, info = rede.transcribe(mono, language=idioma, word_timestamps=True, beam_size=5,
                                     condition_on_previous_text=False)
     palavras = []
@@ -79,6 +79,13 @@ def quebrar_versos(palavras, maximo=38, pausa=0.9):
     return palavras
 
 
+def do_texto(texto):
+    """A letra oficial, um verso por linha, ainda sem os tempos. Marcas como [Refrão] ficam de fora."""
+    return [Palavra(w, 0, 0, i == 0) for linha in texto.splitlines()
+            if linha.strip() and not re.fullmatch(r"\s*\[.*\]\s*", linha)
+            for i, w in enumerate(linha.split())]
+
+
 def _chave(s):
     s = unicodedata.normalize("NFKD", s.lower())
     return "".join(c for c in s if c.isalnum())
@@ -86,9 +93,7 @@ def _chave(s):
 
 def alinhar(ouvidas, texto):
     """Usa as palavras do texto oficial com os tempos das palavras ouvidas."""
-    alvo = [Palavra(w, 0, 0, i == 0) for linha in texto.splitlines()
-            if linha.strip() and not re.fullmatch(r"\s*\[.*\]\s*", linha)
-            for i, w in enumerate(linha.split())]
+    alvo = do_texto(texto)
     if not alvo or not ouvidas:
         raise ValueError("A letra está vazia ou não ouvi ninguém cantando para sincronizá-la.")
     a, b = [_chave(p.texto) for p in ouvidas], [_chave(p.texto) for p in alvo]

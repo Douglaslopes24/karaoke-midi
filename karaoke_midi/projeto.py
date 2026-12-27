@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import audio, harmonia, letra, notas, separar
+from . import audio, harmonia, letra, notas, separar, sincronia
 from .letra import Palavra
 from .notas import Nota
 
@@ -19,6 +19,9 @@ INSTRUMENTOS = {
     "Coro (ooh)": 53, "Trompete": 56, "Metais": 61, "Sax": 65, "Flauta": 73, "Sintetizador": 81, "Pad": 89}
 _PADRAO = {"violao": "Violão aço", "piano": "Piano", "outros": "Cordas", "baixo": "Baixo elétrico",
            "backing": "Coro (aah)", "voz": "Flauta", "bateria": "Bateria"}
+
+
+PROVISORIA = ".em andamento"
 
 
 class Cancelado(Exception):
@@ -89,13 +92,6 @@ class Projeto:
         with ThreadPoolExecutor(4) as ex:
             return dict(zip(self.faixas, ex.map(lambda n: audio.carregar(self.caminho_faixa(n)), self.faixas)))
 
-    def usar_letra(self, texto):
-        """Troca a letra pela oficial (.txt ou .lrc), encaixada nos tempos do que foi cantado."""
-        if letra.e_lrc(texto):
-            self.palavras = letra.ler_lrc(texto)
-        else:
-            self.palavras = letra.alinhar(self.ouvidas, texto)
-
 
 def nome_de_pasta(titulo):
     """Nome aceito pelo Windows, curto para o caminho inteiro nao passar de 260 letras."""
@@ -128,7 +124,7 @@ def analisar(musica, destino, idioma="pt", texto_letra=None, progresso=lambda f,
         raise ValueError("Esse arquivo está em silêncio.")
     destino = Path(destino)
     # Trabalha numa pasta provisoria: se o computador desligar no meio, nao sobra projeto pela metade.
-    provisoria = destino / ".em andamento"
+    provisoria = destino / PROVISORIA
     shutil.rmtree(provisoria, ignore_errors=True)
     (provisoria / "faixas").mkdir(parents=True)
     try:
@@ -176,16 +172,53 @@ def _analisar(p, mix, texto_letra, progresso):
 
     progresso(0.75, "Descobrindo andamento, tom e acordes")
     p.batidas = [float(b) for b in harmonia.detectar_batidas(mix - f["voz"])]
-    f = {"voz": f["voz"]}                                # o reconhecedor precisa de memoria
+    vozes = f["voz"] + f["backing"]                      # refrao em coro costuma ir para o backing
+    f = None                                             # o reconhecedor precisa de memoria
     p.bpm = round(60 / float(np.median(np.diff(p.batidas))), 1) if len(p.batidas) > 2 else 0
     acompanhamento = [n for k in ("violao", "piano", "outros", "backing") for n in p.notas.get(k, [])]
     p.tom = harmonia.detectar_tom(acompanhamento + p.notas.get("baixo", []))
     p.acordes = harmonia.detectar_acordes(acompanhamento, p.notas.get("baixo", []), p.batidas, p.duracao)
 
-    if "voz" in presentes:
-        progresso(0.77, "Ouvindo a letra")
-        p.ouvidas = letra.reconhecer(f["voz"], p.idioma, lambda x: progresso(0.77 + 0.22 * x, "Ouvindo a letra"))
-        p.palavras = p.ouvidas
-    if texto_letra and texto_letra.strip() and (p.ouvidas or letra.e_lrc(texto_letra)):
-        p.usar_letra(texto_letra)
+    if "voz" in presentes or "backing" in presentes:
+        p.ouvidas, p.palavras = escrever_letra(vozes, p.idioma, texto_letra, lambda x, t: progresso(0.77 + 0.22 * x, t))
     return p
+
+
+def escrever_letra(vozes, idioma, texto=None, progresso=lambda f, t: None, ouvidas=None):
+    """(o que foi ouvido, a letra em uso), com cada palavra no instante em que e cantada."""
+    texto = (texto or "").strip()
+    if letra.e_lrc(texto):
+        return ouvidas or [], letra.ler_lrc(texto)
+    oficial = letra.do_texto(texto)
+    if texto and not oficial:
+        raise ValueError("A letra está vazia.")
+    encaixar = lambda ps, a, b: sincronia.sincronizar(
+        vozes, ps, lambda x: progresso(a + (b - a) * x, "Encaixando a letra na voz"))
+    if oficial and (certa := encaixar(oficial, 0, 0.5 if not ouvidas else 1)):
+        return ouvidas or [], certa                      # com a letra em maos nao e preciso adivinhar o que se canta
+    if not ouvidas:
+        progresso(0.5 if oficial else 0, "Ouvindo a letra")
+        ouvidas = letra.reconhecer(vozes, idioma, lambda x: progresso(0.5 + 0.5 * x if oficial else 0.6 * x, "Ouvindo a letra"))
+    if oficial:
+        return ouvidas, letra.alinhar(ouvidas, texto)
+    return ouvidas, (encaixar(ouvidas, 0.6, 1) or ouvidas) if ouvidas else []
+
+
+# ---- o que o processo de trabalho sabe fazer (ver oficina.py) ----
+
+def _analisar_musica(musica, destino, idioma, texto, progresso):
+    return str(analisar(musica, destino, idioma, texto, progresso).pasta)
+
+
+def _refazer_letra(pasta, texto, ouvir, progresso):
+    """Letra de um karaoke ja pronto. Devolve as palavras; quem grava e a janela."""
+    p = Projeto.abrir(pasta)
+    progresso(0, "Abrindo as vozes")
+    vozes = sum(audio.carregar(p.caminho_faixa(n)) for n in ("voz", "backing") if n in p.faixas)
+    if isinstance(vozes, int):
+        raise ValueError("Não há ninguém cantando nesta música.")
+    ouvidas, palavras = escrever_letra(vozes, p.idioma, texto, progresso, None if ouvir else p.ouvidas)
+    return {"ouvidas": [asdict(x) for x in ouvidas], "palavras": [asdict(x) for x in palavras]}
+
+
+TAREFAS = {"analisar": _analisar_musica, "letra": _refazer_letra}

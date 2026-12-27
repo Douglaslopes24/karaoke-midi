@@ -132,7 +132,7 @@ class ColarLetra(QDialog):
         self.setWindowTitle("Usar a letra certa")
         self.resize(560, 560)
         v = QVBoxLayout(self)
-        v.addWidget(rotulo("Cole a letra, com um verso por linha. O programa encaixa cada palavra no momento em que ela "
+        v.addWidget(rotulo("Cole a letra, com um verso por linha. A IA encaixa cada palavra no instante em que ela "
                            "é cantada. Também aceita letra já sincronizada (.lrc).", quebra=True))
         self.campo = QPlainTextEdit(texto)
         self.campo.setPlaceholderText("Cole a letra aqui")
@@ -159,6 +159,8 @@ class ColarLetra(QDialog):
 class Letra(QWidget):
     mudou = Signal()
     ouvir = Signal(float)
+    refazer = Signal(object, bool)        # letra certa (ou None), ouvir de novo
+    parar = Signal()
 
     def __init__(self, tempo_atual):
         super().__init__()
@@ -167,18 +169,37 @@ class Letra(QWidget):
         topo = QHBoxLayout()
         self.b_colar = QPushButton("Usar a letra certa…")
         self.b_colar.clicked.connect(self._colar)
+        self.b_encaixar = QPushButton("Sincronizar com a voz")
+        self.b_encaixar.setToolTip("A IA ouve o cantor e põe cada palavra no instante em que ela é cantada.\n"
+                                   "O texto continua o mesmo; os tempos ajustados à mão são trocados.")
+        self.b_encaixar.clicked.connect(self._encaixar)
+        self.b_reouvir = QPushButton("Ouvir de novo")
+        self.b_reouvir.setToolTip("A IA escreve a letra outra vez, do zero, incluindo os refrões em coro")
+        self.b_reouvir.clicked.connect(lambda: self.refazer.emit(None, True))
         self.b_novo = QPushButton("Novo verso")
         self.b_novo.setToolTip("Cria um verso no ponto em que a música está")
         self.b_novo.clicked.connect(self._novo)
-        self.b_apagar = QPushButton("Apagar verso")
+        self.b_apagar = QPushButton("Apagar")
         self.b_apagar.clicked.connect(self._apagar)
         self.b_volta = QPushButton("Desfazer")
         self.b_volta.setShortcut(QKeySequence.Undo)
         self.b_volta.clicked.connect(self._voltar)
-        for b in (self.b_colar, self.b_novo, self.b_apagar, self.b_volta):
+        for b in (self.b_colar, self.b_encaixar, self.b_reouvir, self.b_novo, self.b_apagar, self.b_volta):
             topo.addWidget(b)
         topo.addStretch()
         v.addLayout(topo)
+        self.trabalho = QWidget()
+        h = QHBoxLayout(self.trabalho)
+        h.setContentsMargins(0, 0, 0, 0)
+        self.t_estado = rotulo("")
+        self.t_barra = QProgressBar(maximum=1000, textVisible=False)
+        b_parar = QPushButton("Cancelar")
+        b_parar.clicked.connect(self.parar)
+        h.addWidget(self.t_estado)
+        h.addWidget(self.t_barra, 1)
+        h.addWidget(b_parar)
+        self.trabalho.hide()
+        v.addWidget(self.trabalho)
         v.addWidget(rotulo("Clique duas vezes para corrigir o texto ou o tempo. Para sincronizar de ouvido, toque a música, "
                            "selecione um verso e aperte F8 no instante em que ele começa.", "apagado", True))
         self.tabela = QTableWidget(0, 2)
@@ -195,6 +216,7 @@ class Letra(QWidget):
         b_marca = QPushButton("Marcar começo agora (F8)")
         b_marca.clicked.connect(self.marcar)
         QShortcut(QKeySequence("F8"), self, self.marcar)
+        self._de_baixo = [b_ouvir, b_marca]
         baixo.addWidget(b_ouvir)
         baixo.addWidget(b_marca)
         baixo.addStretch()
@@ -202,12 +224,33 @@ class Letra(QWidget):
         for t, d in (("Adiantar 0,1 s", -0.1), ("Atrasar 0,1 s", 0.1)):
             b = QPushButton(t)
             b.clicked.connect(lambda _=0, d=d: self._trocar(letra.deslocar(self.p.palavras, d)))
+            self._de_baixo.append(b)
             baixo.addWidget(b)
         v.addLayout(baixo)
 
     def abrir(self, p):
         self.p, self._desfazer = p, []
         self._encher()
+        self.b_reouvir.setEnabled("voz" in p.faixas or "backing" in p.faixas)
+
+    def trabalhando(self, fracao=None, etapa=""):
+        """Mostra o andamento da IA; None quando acabou. Enquanto isso, a letra fica parada."""
+        ativo = fracao is not None
+        self.trabalho.setVisible(ativo)
+        for w in (self.b_colar, self.b_encaixar, self.b_reouvir, self.b_novo, self.b_apagar, self.b_volta, self.tabela,
+                  *self._de_baixo):
+            w.setEnabled(not ativo)
+        if ativo:
+            self.t_estado.setText(f"{etapa}…")
+            self.t_barra.setValue(int(fracao * 1000))
+        else:
+            self._encher()
+
+    def receber(self, palavras):
+        self._trocar(palavras, 0)
+
+    def _encaixar(self):
+        self.refazer.emit(letra.para_txt(self.p.palavras), False)
 
     def _encher(self, linha=None):
         linha = self.tabela.currentRow() if linha is None else linha
@@ -222,6 +265,7 @@ class Letra(QWidget):
             self.tabela.selectRow(max(0, min(linha, len(vs) - 1)))
         self.b_volta.setEnabled(bool(self._desfazer))
         self.b_apagar.setEnabled(bool(vs))
+        self.b_encaixar.setEnabled(bool(vs) and self.b_reouvir.isEnabled())
 
     def _trocar(self, novas, linha=None):
         self._desfazer = self._desfazer[-49:] + [self.p.palavras]
@@ -254,7 +298,7 @@ class Letra(QWidget):
 
     def marcar(self):
         i = self.tabela.currentRow()
-        if i >= 0:
+        if i >= 0 and self.tabela.isEnabled():
             self._mover(i, self._tempo_atual())
             if self.tabela.currentRow() + 1 < self.tabela.rowCount():
                 self.tabela.selectRow(self.tabela.currentRow() + 1)
@@ -279,14 +323,7 @@ class Letra(QWidget):
     def _colar(self):
         d = ColarLetra(self, letra.para_txt(self.p.palavras) if self.p.palavras else "")
         if d.exec() and d.texto().strip():
-            antes = self.p.palavras
-            try:
-                self.p.usar_letra(d.texto())
-            except ValueError as e:
-                QMessageBox.warning(self, "Karaokê MIDI", str(e))
-                return
-            novas, self.p.palavras = self.p.palavras, antes
-            self._trocar(novas, 0)
+            self.refazer.emit(d.texto(), False)
 
 
 class Exportar(QWidget):

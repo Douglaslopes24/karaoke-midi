@@ -7,6 +7,10 @@ Separacao de instrumentos: HTDemucs 6s (Meta Platforms, licenca MIT)
 Transcricao de notas: Basic Pitch (Spotify, licenca Apache 2.0)
   https://github.com/spotify/basic-pitch
 Letra: Whisper large-v3-turbo (OpenAI, licenca MIT), via faster-whisper e CTranslate2 (MIT)
+Encaixe da letra na voz: Omnilingual ASR CTC 300M (Meta Platforms, licenca Apache 2.0), convertido para ONNX
+  https://github.com/facebookresearch/omnilingual-asr
+  https://huggingface.co/csukuangfj/sherpa-onnx-omnilingual-asr-1600-languages-300M-ctc-int8-2025-11-12
+Placa de video: DirectML (Microsoft, licenca propria, redistribuivel) via ONNX Runtime (MIT)
 Sons do MIDI: GeneralUser GS 2.0 (S. Christian Collins)
   https://www.schristiancollins.com
 Interface: Qt 6 / PySide6 (LGPL v3) - https://www.qt.io

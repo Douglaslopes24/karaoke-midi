@@ -6,14 +6,12 @@ instrumental -> bateria, baixo, violao/guitarra, piano, outros   (HTDemucs 6s, M
 
 A soma das faixas e sempre igual a musica original.
 """
-import os
 from dataclasses import dataclass
 
 import numpy as np
-import onnxruntime as ort
 from scipy.fft import irfft, rfft
 
-from .caminhos import modelo as arquivo_modelo
+from .redes import Rede
 
 HOP = 1024
 NOMES = {"voz": "Voz do cantor", "backing": "Backing vocals", "bateria": "Bateria", "baixo": "Baixo",
@@ -36,13 +34,6 @@ VOCAIS = Modelo("UVR-MDX-NET-Voc_FT.onnx", 7680, 3072, 256, 1.021)   # saida: to
 SEIS = "htdemucs_6s.onnx"
 _ORDEM_SEIS = ("bateria", "baixo", "outros", "vocais", "violao", "piano")
 _BLOCO_SEIS = 343980
-
-
-def _sessao(nome):
-    op = ort.SessionOptions()
-    op.intra_op_num_threads = max(1, (os.cpu_count() or 2) - (1 if (os.cpu_count() or 2) > 4 else 0))
-    op.enable_cpu_mem_arena = False         # ligada, o pico passa de 5 GB para ganhar 10% de tempo
-    return ort.InferenceSession(str(arquivo_modelo(nome)), op, providers=["CPUExecutionProvider"])
 
 
 def _janela(n):
@@ -89,8 +80,8 @@ def _em_blocos(audio, bloco, margem, rede, saidas, progresso):
 
 
 def aplicar(m: Modelo, audio, progresso=lambda f: None):
-    sessao = _sessao(m.arquivo)
-    entrada = sessao.get_inputs()[0].name
+    sessao = Rede(m.arquivo)
+    entrada = sessao.entradas()[0].name
 
     def rede(x):
         X = stft(x, m.n_fft)
@@ -109,7 +100,7 @@ def aplicar(m: Modelo, audio, progresso=lambda f: None):
 
 def separar_instrumentos(audio, progresso=lambda f: None):
     """HTDemucs de 6 faixas; a rede recebe a onda e o espectro prontos (a FFT fica fora do ONNX)."""
-    sessao = _sessao(SEIS)
+    sessao = Rede(SEIS)
     n, n_fft, borda = _BLOCO_SEIS, 4096, HOP // 2 * 3
     quadros = -(-n // HOP)
     escala = np.float32(np.sqrt(n_fft))

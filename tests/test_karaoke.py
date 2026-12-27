@@ -32,10 +32,9 @@ def test_blocos_emendam_sem_falha(monkeypatch):
     """Com uma rede 'identidade', a saida tem de ser igual a entrada em toda a musica."""
     class Falsa:
         def __init__(self, *a, **k): pass
-        def get_inputs(self): return [type("E", (), {"name": "x"})]
+        def entradas(self): return [type("E", (), {"name": "x"})]
         def run(self, _, d): return [d["x"]]
-    monkeypatch.setattr(separar.ort, "InferenceSession", Falsa)
-    monkeypatch.setattr(separar, "arquivo_modelo", lambda *a: "")
+    monkeypatch.setattr(separar, "Rede", Falsa)
     t = np.arange(audio.SR * 14 + 123) / audio.SR
     x = np.stack([np.sin(2 * np.pi * 440 * t), np.sin(2 * np.pi * 1000 * t)]).astype(np.float32)
     for m in (separar.KARAOKE, separar.VOCAIS):
