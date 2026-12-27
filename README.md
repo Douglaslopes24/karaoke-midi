@@ -4,7 +4,11 @@ Tira a voz do cantor de uma música, mantém os instrumentos e os backing vocals
 
 ## Instalar (Windows 10 ou 11, 64 bits)
 
-**[Baixar o instalador](https://github.com/Douglaslopes24/karaoke-midi/releases/latest/download/Instalar-Karaoke-MIDI.exe)** (1,2 GB), dê dois cliques nele e siga as telas. Tudo vem junto: não precisa instalar Python nem baixar modelos. Ocupa cerca de 1,7 GB; recomendado ter 8 GB de memória.
+1. **[Baixe o ZIP](https://github.com/Douglaslopes24/karaoke-midi/archive/refs/heads/main.zip)** (1,2 GB).
+2. Clique nele com o botão direito e escolha **Extrair tudo**.
+3. Na pasta extraída, abra `BAIXAR` e dê dois cliques em `Instalar-Karaoke-MIDI.exe`. A pasta `dados` precisa ficar ao lado dele.
+
+Tudo vem junto: não precisa instalar Python nem baixar modelos. Ocupa cerca de 1,7 GB (deixe 6 GB livres durante a instalação; depois pode apagar o ZIP e a pasta extraída); recomendado ter 8 GB de memória.
 
 O instalador não tem assinatura digital paga, então o Windows pode mostrar "O Windows protegeu o computador". Clique em **Mais informações** e depois em **Executar assim mesmo**.
 

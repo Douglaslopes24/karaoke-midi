@@ -1,8 +1,9 @@
-# Baixa o instalador publicado e testa num Windows de verdade: instalar, processar, abrir e desinstalar.
+# Baixa o ZIP do repositorio e testa num Windows de verdade: instalar, processar, abrir e desinstalar.
 name: Testar instalador no Windows
 on:
-  release:
-    types: [published]
+  push:
+    branches: [main]
+    paths: [BAIXAR/Instalar-Karaoke-MIDI.exe, .github/workflows/testar-windows.yml, tests/windows_instalado.py]
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,12 +15,15 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
-      - name: Baixar
-        run: curl.exe -fL --retry 3 -o Instalar.exe "https://github.com/$env:GITHUB_REPOSITORY/releases/latest/download/Instalar-Karaoke-MIDI.exe"
+      - name: Baixar e extrair o ZIP
+        run: |
+          curl.exe -fL --retry 3 -o tudo.zip "https://github.com/$env:GITHUB_REPOSITORY/archive/$env:GITHUB_SHA.zip"
+          tar.exe -xf tudo.zip
+          Rename-Item (Get-ChildItem -Directory | Select-Object -First 1) "pasta extraida"
+          Get-ChildItem "pasta extraida\BAIXAR" -Recurse
       - name: Instalar
         run: |
-          $p = Start-Process .\Instalar.exe -ArgumentList '/S' -Wait -PassThru
+          $p = Start-Process ".\pasta extraida\BAIXAR\Instalar-Karaoke-MIDI.exe" -ArgumentList '/S' -Wait -PassThru
           if ($p.ExitCode) { throw "codigo $($p.ExitCode)" }
           Get-ChildItem "$env:LOCALAPPDATA\Programs\Karaoke MIDI"
       - name: Processar uma musica
@@ -29,7 +33,7 @@ jobs:
           $s.SetOutputToWaveFile("$pwd\voz.wav")
           $s.Speak("Hello my friend, this is a beautiful day. I want to sing a song with you tonight, and dance until the morning light.")
           $s.Dispose()
-          & "$env:LOCALAPPDATA\Programs\Karaoke MIDI\python\python.exe" -I -X utf8 tests\windows_instalado.py "$env:LOCALAPPDATA\Programs\Karaoke MIDI\app" voz.wav saida
+          & "$env:LOCALAPPDATA\Programs\Karaoke MIDI\python\python.exe" -I -X utf8 "pasta extraida\tests\windows_instalado.py" "$env:LOCALAPPDATA\Programs\Karaoke MIDI\app" voz.wav saida
           if ($LASTEXITCODE) { throw "falhou" }
       - name: Abrir o programa
         run: |

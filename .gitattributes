@@ -1,0 +1,2 @@
+*.dat -text -diff
+*.exe -text -diff
